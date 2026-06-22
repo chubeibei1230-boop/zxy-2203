@@ -1,0 +1,196 @@
+import type { PracticeCard, FilterCriteria } from './types';
+
+const STORAGE_KEY = 'volunteer_guide_practice_cards_v1';
+const SELECTED_KEY = 'volunteer_guide_selected_ids_v1';
+
+export function generateId(): string {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+}
+
+export function loadCards(): PracticeCard[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return getDefaultCards();
+    const parsed = JSON.parse(raw) as PracticeCard[];
+    if (!Array.isArray(parsed)) return getDefaultCards();
+    return parsed;
+  } catch {
+    return getDefaultCards();
+  }
+}
+
+export function saveCards(cards: PracticeCard[]): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+}
+
+export function loadSelectedIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(SELECTED_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as string[];
+    return new Set(parsed);
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveSelectedIds(ids: Set<string>): void {
+  localStorage.setItem(SELECTED_KEY, JSON.stringify(Array.from(ids)));
+}
+
+function getDefaultCards(): PracticeCard[] {
+  const now = Date.now();
+  return [
+    {
+      id: generateId(),
+      title: '序厅参观导览',
+      zone: '序厅',
+      durationMinutes: 5,
+      keywords: ['欢迎词', '总体介绍', '参观路线'],
+      errorPoints: ['不要遗漏安全须知', '参观方向说明要清晰'],
+      alternatives: ['各位来宾上午好', '欢迎各位来到展览馆'],
+      familiarity: 'practicing',
+      reviewNote: '上周练习时漏讲了出口位置',
+      isFavorite: true,
+      isReviewed: false,
+      createdAt: now - 86400000 * 5,
+      updatedAt: now - 86400000 * 2,
+      lastPracticedAt: now - 86400000 * 1,
+      practiceCount: 3
+    },
+    {
+      id: generateId(),
+      title: '第一展区历史沿革',
+      zone: '历史展区',
+      durationMinutes: 8,
+      keywords: ['发展历程', '重要节点', '时代背景'],
+      errorPoints: ['年代数字容易记错', '人物关系要理清'],
+      alternatives: ['这段历史可以追溯到', '让我们把目光投向'],
+      familiarity: 'learning',
+      reviewNote: '',
+      isFavorite: false,
+      isReviewed: false,
+      createdAt: now - 86400000 * 4,
+      updatedAt: now - 86400000 * 3,
+      lastPracticedAt: now - 86400000 * 3,
+      practiceCount: 2
+    },
+    {
+      id: generateId(),
+      title: '核心展品讲解',
+      zone: '主展区',
+      durationMinutes: 12,
+      keywords: ['镇馆之宝', '工艺特点', '历史价值'],
+      errorPoints: [],
+      alternatives: ['这件展品的独特之处在于', '请大家仔细观察'],
+      familiarity: 'new',
+      reviewNote: '',
+      isFavorite: true,
+      isReviewed: false,
+      createdAt: now - 86400000 * 2,
+      updatedAt: now - 86400000 * 2,
+      practiceCount: 0
+    },
+    {
+      id: generateId(),
+      title: '互动体验区说明',
+      zone: '互动区',
+      durationMinutes: 4,
+      keywords: ['操作指引', '注意事项', '体验内容'],
+      errorPoints: ['设备启动顺序', '紧急停止位置'],
+      alternatives: [],
+      familiarity: 'mastered',
+      reviewNote: '已能流畅引导游客',
+      isFavorite: false,
+      isReviewed: true,
+      createdAt: now - 86400000 * 10,
+      updatedAt: now - 86400000 * 1,
+      lastPracticedAt: now - 86400000 * 5,
+      practiceCount: 8
+    },
+    {
+      id: generateId(),
+      title: '结尾致辞与引导',
+      zone: '尾厅',
+      durationMinutes: 3,
+      keywords: ['感谢光临', '反馈收集', '参观结束'],
+      errorPoints: [],
+      alternatives: ['感谢各位的耐心聆听', '希望您有所收获'],
+      familiarity: 'mastered',
+      reviewNote: '',
+      isFavorite: false,
+      isReviewed: true,
+      createdAt: now - 86400000 * 15,
+      updatedAt: now - 86400000 * 10,
+      lastPracticedAt: now - 86400000 * 8,
+      practiceCount: 12
+    }
+  ];
+}
+
+export function filterCards(cards: PracticeCard[], criteria: FilterCriteria): PracticeCard[] {
+  return cards.filter((card) => {
+    if (criteria.zones.length > 0 && !criteria.zones.includes(card.zone)) return false;
+    if (criteria.familiarity.length > 0 && !criteria.familiarity.includes(card.familiarity)) return false;
+    if (criteria.minDuration !== null && card.durationMinutes < criteria.minDuration) return false;
+    if (criteria.maxDuration !== null && card.durationMinutes > criteria.maxDuration) return false;
+    if (criteria.hasErrorPoints === 'yes' && card.errorPoints.length === 0) return false;
+    if (criteria.hasErrorPoints === 'no' && card.errorPoints.length > 0) return false;
+    if (criteria.isReviewed === 'yes' && !card.isReviewed) return false;
+    if (criteria.isReviewed === 'no' && card.isReviewed) return false;
+    if (criteria.searchText) {
+      const q = criteria.searchText.toLowerCase();
+      const searchable = [
+        card.title,
+        card.zone,
+        card.reviewNote,
+        ...card.keywords,
+        ...card.errorPoints,
+        ...card.alternatives
+      ].join(' ').toLowerCase();
+      if (!searchable.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export function createEmptyCard(): PracticeCard {
+  const now = Date.now();
+  return {
+    id: generateId(),
+    title: '',
+    zone: '',
+    durationMinutes: 5,
+    keywords: [],
+    errorPoints: [],
+    alternatives: [],
+    familiarity: 'new',
+    reviewNote: '',
+    isFavorite: false,
+    isReviewed: false,
+    createdAt: now,
+    updatedAt: now,
+    practiceCount: 0
+  };
+}
+
+export function cloneCard(source: PracticeCard): PracticeCard {
+  const now = Date.now();
+  return {
+    ...source,
+    id: generateId(),
+    title: source.title + '（副本）',
+    createdAt: now,
+    updatedAt: now,
+    practiceCount: 0,
+    lastPracticedAt: undefined,
+    isReviewed: false,
+    reviewNote: ''
+  };
+}
+
+export function getUniqueZones(cards: PracticeCard[]): string[] {
+  const set = new Set<string>();
+  cards.forEach((c) => c.zone && set.add(c.zone));
+  return Array.from(set).sort();
+}
