@@ -2,12 +2,16 @@ import type {
   PracticeCard,
   CheckResult,
   DailyPracticePlan,
-  DailyPracticeItem
+  DailyPracticeItem,
+  GoalProgress,
+  GoalStatus
 } from './types';
 import {
   MAX_RECOMMENDED_DURATION,
   HIGH_PRACTICE_THRESHOLD_DAYS,
-  HIGH_PRACTICE_COUNT
+  HIGH_PRACTICE_COUNT,
+  GOAL_NEAR_DUE_DAYS,
+  getFamiliarityIndex
 } from './types';
 import { generateId } from './storage';
 
@@ -96,6 +100,42 @@ export function runChecks(cards: PracticeCard[]): CheckResult[] {
         });
       }
     }
+
+    if (card.stageGoal && !card.stageGoal.completedAt) {
+      const progress = calculateGoalProgress(card);
+      if (progress) {
+        if (progress.status === 'overdue') {
+          results.push({
+            id: generateId(),
+            severity: 'error',
+            rule: 'GOAL_OVERDUE',
+            message: `片段「${card.title}」的阶段目标已逾期 ${Math.abs(progress.daysRemaining)} 天，请尽快完成`,
+            cardId: card.id,
+            cardTitle: card.title
+          });
+        } else if (progress.status === 'near_due') {
+          results.push({
+            id: generateId(),
+            severity: 'warning',
+            rule: 'GOAL_NEAR_DUE',
+            message: `片段「${card.title}」的阶段目标将在 ${progress.daysRemaining} 天后截止，当前进度 ${Math.round(progress.overallProgress * 100)}%`,
+            cardId: card.id,
+            cardTitle: card.title
+          });
+        }
+
+        if (progress.status === 'achieved' && !card.stageGoal.completedAt) {
+          results.push({
+            id: generateId(),
+            severity: 'info',
+            rule: 'GOAL_ACHIEVED_NOT_MARKED',
+            message: `片段「${card.title}」已达成阶段目标，可手动确认完成`,
+            cardId: card.id,
+            cardTitle: card.title
+          });
+        }
+      }
+    }
   }
 
   const zoneMap = new Map<string, Map<string, PracticeCard[]>>();
@@ -134,6 +174,25 @@ export function generateDailyPlan(cards: PracticeCard[]): DailyPracticePlan {
   for (const card of cards) {
     let priority = 0;
     const reasons: string[] = [];
+
+    if (card.stageGoal && !card.stageGoal.completedAt) {
+      const goalProgress = calculateGoalProgress(card);
+      if (goalProgress) {
+        if (goalProgress.status === 'overdue') {
+          priority += 60;
+          reasons.push('目标已逾期');
+        } else if (goalProgress.status === 'near_due') {
+          priority += 45;
+          reasons.push('目标临期');
+        } else if (goalProgress.status === 'in_progress') {
+          priority += 25;
+          reasons.push('目标进行中');
+        } else if (goalProgress.status === 'achieved') {
+          priority += 5;
+          reasons.push('目标待确认');
+        }
+      }
+    }
 
     if (!card.isReviewed && (card.practiceCount > 0 || card.familiarity !== 'new')) {
       priority += 50;
@@ -233,6 +292,33 @@ export function exportToMarkdown(cards: PracticeCard[]): string {
     lines.push(`- **练习次数**：${card.practiceCount}`);
     lines.push(`- **最后练习**：${formatDate(card.lastPracticedAt)}`);
     lines.push('');
+
+    if (card.stageGoal) {
+      const goal = card.stageGoal;
+      const progress = calculateGoalProgress(card);
+      lines.push('### 阶段目标');
+      lines.push('');
+      lines.push(`- **目标熟悉度**：${goal.targetFamiliarity === 'maintain' ? '保持现状' : goal.targetFamiliarity}`);
+      lines.push(`- **目标练习次数**：${goal.targetPracticeCount} 次`);
+      lines.push(`- **目标复盘**：${goal.targetReviewDone ? '需要完成' : '不需要'}`);
+      lines.push(`- **开始日期**：${formatDate(goal.startDate)}`);
+      lines.push(`- **截止日期**：${formatDate(goal.dueDate)}`);
+      if (goal.completedAt) {
+        lines.push(`- **完成时间**：${formatDate(goal.completedAt)}`);
+      }
+      if (progress) {
+        lines.push(`- **当前进度**：${Math.round(progress.overallProgress * 100)}%`);
+        lines.push(`- **目标状态**：${{
+          achieved: '已达成',
+          in_progress: '进行中',
+          near_due: '临期',
+          overdue: '已逾期',
+          none: '未设置'
+        }[progress.status]}`);
+      }
+      lines.push('');
+    }
+
     if (card.keywords.length) {
       lines.push('**关键词**：');
       card.keywords.forEach((k) => lines.push(`- ${k}`));
@@ -276,4 +362,84 @@ export function splitTags(input: string): string[] {
     .split(/[,，、\n]/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
+}
+
+export function calculateGoalProgress(card: PracticeCard): GoalProgress | null {
+  if (!card.stageGoal) return null;
+
+  const goal = card.stageGoal;
+  const now = Date.now();
+  const DAY = 86400000;
+
+  const daysRemaining = Math.ceil((goal.dueDate - now) / DAY);
+
+  const practicesInPeriod = card.practiceHistory.filter((ts) => ts >= goal.startDate).length;
+  const practiceProgress = goal.targetPracticeCount > 0
+    ? Math.min(1, practicesInPeriod / goal.targetPracticeCount)
+    : 1;
+
+  let familiarityProgress = 1;
+  if (goal.targetFamiliarity !== 'maintain') {
+    const currentIdx = getFamiliarityIndex(card.familiarity);
+    const targetIdx = getFamiliarityIndex(goal.targetFamiliarity);
+    const startIdx = getFamiliarityIndex('new');
+    if (targetIdx > startIdx) {
+      const effectiveCurrent = Math.min(currentIdx, targetIdx);
+      familiarityProgress = (effectiveCurrent - startIdx) / (targetIdx - startIdx);
+    } else {
+      familiarityProgress = currentIdx >= targetIdx ? 1 : 0;
+    }
+  }
+
+  const reviewProgress = goal.targetReviewDone
+    ? (card.isReviewed ? 1 : 0)
+    : 1;
+
+  let overallProgress = (practiceProgress + familiarityProgress + reviewProgress) / 3;
+
+  let status: GoalStatus;
+  if (goal.completedAt) {
+    status = 'achieved';
+    overallProgress = 1;
+  } else if (overallProgress >= 1) {
+    status = 'achieved';
+    overallProgress = 1;
+  } else if (daysRemaining < 0) {
+    status = 'overdue';
+  } else if (daysRemaining <= GOAL_NEAR_DUE_DAYS) {
+    status = 'near_due';
+  } else {
+    status = 'in_progress';
+  }
+
+  return {
+    practiceProgress,
+    familiarityProgress,
+    reviewProgress,
+    overallProgress,
+    daysRemaining,
+    status
+  };
+}
+
+export function getGoalStatus(card: PracticeCard): GoalStatus {
+  const progress = calculateGoalProgress(card);
+  return progress ? progress.status : 'none';
+}
+
+export function isGoalAchieved(card: PracticeCard): boolean {
+  const progress = calculateGoalProgress(card);
+  return progress !== null && progress.status === 'achieved';
+}
+
+export function getPracticesInGoalPeriod(card: PracticeCard): number {
+  if (!card.stageGoal) return 0;
+  const startDate = card.stageGoal.startDate;
+  return card.practiceHistory.filter((ts) => ts >= startDate).length;
+}
+
+export function formatDaysRemaining(days: number): string {
+  if (days > 0) return `剩余 ${days} 天`;
+  if (days === 0) return '今天截止';
+  return `逾期 ${Math.abs(days)} 天`;
 }

@@ -1,4 +1,5 @@
-import type { PracticeCard, FilterCriteria } from './types';
+import type { PracticeCard, FilterCriteria, GoalStatus, FamiliarityLevel } from './types';
+import { GOAL_NEAR_DUE_DAYS } from './types';
 
 const STORAGE_KEY = 'volunteer_guide_practice_cards_v1';
 const SELECTED_KEY = 'volunteer_guide_selected_ids_v1';
@@ -44,6 +45,7 @@ export function saveSelectedIds(ids: Set<string>): void {
 
 function getDefaultCards(): PracticeCard[] {
   const now = Date.now();
+  const DAY = 86400000;
   return [
     {
       id: generateId(),
@@ -57,11 +59,18 @@ function getDefaultCards(): PracticeCard[] {
       reviewNote: '上周练习时漏讲了出口位置',
       isFavorite: true,
       isReviewed: false,
-      createdAt: now - 86400000 * 5,
-      updatedAt: now - 86400000 * 2,
-      lastPracticedAt: now - 86400000 * 1,
+      createdAt: now - DAY * 5,
+      updatedAt: now - DAY * 2,
+      lastPracticedAt: now - DAY * 1,
       practiceCount: 3,
-      practiceHistory: [now - 86400000 * 1, now - 86400000 * 2, now - 86400000 * 3]
+      practiceHistory: [now - DAY * 1, now - DAY * 2, now - DAY * 3],
+      stageGoal: {
+        targetFamiliarity: 'mastered',
+        targetPracticeCount: 5,
+        targetReviewDone: true,
+        startDate: now - DAY * 5,
+        dueDate: now + DAY * 2
+      }
     },
     {
       id: generateId(),
@@ -75,11 +84,18 @@ function getDefaultCards(): PracticeCard[] {
       reviewNote: '',
       isFavorite: false,
       isReviewed: false,
-      createdAt: now - 86400000 * 4,
-      updatedAt: now - 86400000 * 3,
-      lastPracticedAt: now - 86400000 * 3,
+      createdAt: now - DAY * 4,
+      updatedAt: now - DAY * 3,
+      lastPracticedAt: now - DAY * 3,
       practiceCount: 2,
-      practiceHistory: [now - 86400000 * 3, now - 86400000 * 4]
+      practiceHistory: [now - DAY * 3, now - DAY * 4],
+      stageGoal: {
+        targetFamiliarity: 'practicing',
+        targetPracticeCount: 4,
+        targetReviewDone: false,
+        startDate: now - DAY * 4,
+        dueDate: now + DAY * 7
+      }
     },
     {
       id: generateId(),
@@ -93,8 +109,8 @@ function getDefaultCards(): PracticeCard[] {
       reviewNote: '',
       isFavorite: true,
       isReviewed: false,
-      createdAt: now - 86400000 * 2,
-      updatedAt: now - 86400000 * 2,
+      createdAt: now - DAY * 2,
+      updatedAt: now - DAY * 2,
       practiceCount: 0,
       practiceHistory: []
     },
@@ -110,20 +126,28 @@ function getDefaultCards(): PracticeCard[] {
       reviewNote: '已能流畅引导游客',
       isFavorite: false,
       isReviewed: true,
-      createdAt: now - 86400000 * 10,
-      updatedAt: now - 86400000 * 1,
-      lastPracticedAt: now - 86400000 * 5,
+      createdAt: now - DAY * 10,
+      updatedAt: now - DAY * 1,
+      lastPracticedAt: now - DAY * 5,
       practiceCount: 8,
       practiceHistory: [
-        now - 86400000 * 5,
-        now - 86400000 * 6,
-        now - 86400000 * 7,
-        now - 86400000 * 10,
-        now - 86400000 * 12,
-        now - 86400000 * 15,
-        now - 86400000 * 18,
-        now - 86400000 * 20
-      ]
+        now - DAY * 5,
+        now - DAY * 6,
+        now - DAY * 7,
+        now - DAY * 10,
+        now - DAY * 12,
+        now - DAY * 15,
+        now - DAY * 18,
+        now - DAY * 20
+      ],
+      stageGoal: {
+        targetFamiliarity: 'maintain',
+        targetPracticeCount: 2,
+        targetReviewDone: false,
+        startDate: now - DAY * 3,
+        dueDate: now - DAY * 1,
+        completedAt: now - DAY * 1
+      }
     },
     {
       id: generateId(),
@@ -137,52 +161,26 @@ function getDefaultCards(): PracticeCard[] {
       reviewNote: '',
       isFavorite: false,
       isReviewed: true,
-      createdAt: now - 86400000 * 15,
-      updatedAt: now - 86400000 * 10,
-      lastPracticedAt: now - 86400000 * 8,
+      createdAt: now - DAY * 15,
+      updatedAt: now - DAY * 10,
+      lastPracticedAt: now - DAY * 8,
       practiceCount: 12,
       practiceHistory: [
-        now - 86400000 * 8,
-        now - 86400000 * 10,
-        now - 86400000 * 12,
-        now - 86400000 * 14,
-        now - 86400000 * 16,
-        now - 86400000 * 18,
-        now - 86400000 * 20,
-        now - 86400000 * 22,
-        now - 86400000 * 24,
-        now - 86400000 * 26,
-        now - 86400000 * 28,
-        now - 86400000 * 30
+        now - DAY * 8,
+        now - DAY * 10,
+        now - DAY * 12,
+        now - DAY * 14,
+        now - DAY * 16,
+        now - DAY * 18,
+        now - DAY * 20,
+        now - DAY * 22,
+        now - DAY * 24,
+        now - DAY * 26,
+        now - DAY * 28,
+        now - DAY * 30
       ]
     }
   ];
-}
-
-export function filterCards(cards: PracticeCard[], criteria: FilterCriteria): PracticeCard[] {
-  return cards.filter((card) => {
-    if (criteria.zones.length > 0 && !criteria.zones.includes(card.zone)) return false;
-    if (criteria.familiarity.length > 0 && !criteria.familiarity.includes(card.familiarity)) return false;
-    if (criteria.minDuration !== null && card.durationMinutes < criteria.minDuration) return false;
-    if (criteria.maxDuration !== null && card.durationMinutes > criteria.maxDuration) return false;
-    if (criteria.hasErrorPoints === 'yes' && card.errorPoints.length === 0) return false;
-    if (criteria.hasErrorPoints === 'no' && card.errorPoints.length > 0) return false;
-    if (criteria.isReviewed === 'yes' && !card.isReviewed) return false;
-    if (criteria.isReviewed === 'no' && card.isReviewed) return false;
-    if (criteria.searchText) {
-      const q = criteria.searchText.toLowerCase();
-      const searchable = [
-        card.title,
-        card.zone,
-        card.reviewNote,
-        ...card.keywords,
-        ...card.errorPoints,
-        ...card.alternatives
-      ].join(' ').toLowerCase();
-      if (!searchable.includes(q)) return false;
-    }
-    return true;
-  });
 }
 
 export function createEmptyCard(): PracticeCard {
@@ -218,7 +216,8 @@ export function cloneCard(source: PracticeCard): PracticeCard {
     lastPracticedAt: undefined,
     practiceHistory: [],
     isReviewed: false,
-    reviewNote: ''
+    reviewNote: '',
+    stageGoal: undefined
   };
 }
 
@@ -226,4 +225,71 @@ export function getUniqueZones(cards: PracticeCard[]): string[] {
   const set = new Set<string>();
   cards.forEach((c) => c.zone && set.add(c.zone));
   return Array.from(set).sort();
+}
+
+const FAMILIARITY_ORDER: FamiliarityLevel[] = ['new', 'learning', 'practicing', 'mastered'];
+
+function getGoalStatusForFilter(card: PracticeCard): GoalStatus {
+  if (!card.stageGoal) return 'none';
+  const goal = card.stageGoal;
+  const now = Date.now();
+  const DAY = 86400000;
+
+  const practicesInPeriod = card.practiceHistory.filter((ts) => ts >= goal.startDate).length;
+  const practiceProgress = goal.targetPracticeCount > 0
+    ? Math.min(1, practicesInPeriod / goal.targetPracticeCount)
+    : 1;
+
+  let familiarityProgress = 1;
+  if (goal.targetFamiliarity !== 'maintain') {
+    const currentIdx = FAMILIARITY_ORDER.indexOf(card.familiarity);
+    const targetIdx = FAMILIARITY_ORDER.indexOf(goal.targetFamiliarity);
+    const startIdx = 0;
+    if (targetIdx > startIdx) {
+      const effectiveCurrent = Math.min(currentIdx, targetIdx);
+      familiarityProgress = (effectiveCurrent - startIdx) / (targetIdx - startIdx);
+    } else {
+      familiarityProgress = currentIdx >= targetIdx ? 1 : 0;
+    }
+  }
+
+  const reviewProgress = goal.targetReviewDone ? (card.isReviewed ? 1 : 0) : 1;
+  const overallProgress = (practiceProgress + familiarityProgress + reviewProgress) / 3;
+  const daysRemaining = Math.ceil((goal.dueDate - now) / DAY);
+
+  if (goal.completedAt) return 'achieved';
+  if (overallProgress >= 1) return 'achieved';
+  if (daysRemaining < 0) return 'overdue';
+  if (daysRemaining <= GOAL_NEAR_DUE_DAYS) return 'near_due';
+  return 'in_progress';
+}
+
+export function filterCards(cards: PracticeCard[], criteria: FilterCriteria): PracticeCard[] {
+  return cards.filter((card) => {
+    if (criteria.zones.length > 0 && !criteria.zones.includes(card.zone)) return false;
+    if (criteria.familiarity.length > 0 && !criteria.familiarity.includes(card.familiarity)) return false;
+    if (criteria.minDuration !== null && card.durationMinutes < criteria.minDuration) return false;
+    if (criteria.maxDuration !== null && card.durationMinutes > criteria.maxDuration) return false;
+    if (criteria.hasErrorPoints === 'yes' && card.errorPoints.length === 0) return false;
+    if (criteria.hasErrorPoints === 'no' && card.errorPoints.length > 0) return false;
+    if (criteria.isReviewed === 'yes' && !card.isReviewed) return false;
+    if (criteria.isReviewed === 'no' && card.isReviewed) return false;
+    if (criteria.goalStatus.length > 0) {
+      const status = getGoalStatusForFilter(card);
+      if (!criteria.goalStatus.includes(status)) return false;
+    }
+    if (criteria.searchText) {
+      const q = criteria.searchText.toLowerCase();
+      const searchable = [
+        card.title,
+        card.zone,
+        card.reviewNote,
+        ...card.keywords,
+        ...card.errorPoints,
+        ...card.alternatives
+      ].join(' ').toLowerCase();
+      if (!searchable.includes(q)) return false;
+    }
+    return true;
+  });
 }

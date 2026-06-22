@@ -3,9 +3,18 @@ import type {
   FilterCriteria,
   FamiliarityLevel,
   CheckResult,
-  DailyPracticePlan
+  DailyPracticePlan,
+  GoalStatus,
+  StageGoal,
+  GoalFamiliarityTarget
 } from './types';
-import { FAMILIARITY_LABELS, FAMILIARITY_COLORS } from './types';
+import {
+  FAMILIARITY_LABELS,
+  FAMILIARITY_COLORS,
+  GOAL_STATUS_LABELS,
+  GOAL_STATUS_COLORS,
+  GOAL_FAMILIARITY_TARGET_LABELS
+} from './types';
 import {
   loadCards,
   saveCards,
@@ -24,7 +33,11 @@ import {
   exportToJson,
   exportToMarkdown,
   downloadFile,
-  splitTags
+  splitTags,
+  calculateGoalProgress,
+  getGoalStatus,
+  isGoalAchieved,
+  formatDaysRemaining
 } from './utils';
 
 let cards: PracticeCard[] = [];
@@ -40,6 +53,7 @@ const filterCriteria: FilterCriteria = {
   maxDuration: null,
   hasErrorPoints: 'all',
   isReviewed: 'all',
+  goalStatus: [],
   searchText: ''
 };
 
@@ -153,11 +167,20 @@ function renderStats(): void {
   const masteredCount = cards.filter((c) => c.familiarity === 'mastered').length;
   const totalDuration = cards.reduce((s, c) => s + c.durationMinutes, 0);
 
+  const hasGoalCount = cards.filter((c) => c.stageGoal && !c.stageGoal.completedAt).length;
+  const achievedCount = cards.filter((c) => isGoalAchieved(c)).length;
+  const nearDueCount = cards.filter((c) => getGoalStatus(c) === 'near_due').length;
+  const overdueCount = cards.filter((c) => getGoalStatus(c) === 'overdue').length;
+
   document.getElementById('stats')!.innerHTML = `
     <div class="stat-item"><div class="stat-value">${total}</div><div class="stat-label">总卡片数</div></div>
     <div class="stat-item"><div class="stat-value" style="color:#f59e0b">${favCount}</div><div class="stat-label">⭐ 收藏</div></div>
     <div class="stat-item"><div class="stat-value" style="color:#10b981">${reviewedCount}</div><div class="stat-label">已复盘</div></div>
     <div class="stat-item"><div class="stat-value" style="color:#3b82f6">${masteredCount}</div><div class="stat-label">已掌握</div></div>
+    <div class="stat-item"><div class="stat-value" style="color:#8b5cf6">${hasGoalCount}</div><div class="stat-label">🎯 进行中目标</div></div>
+    <div class="stat-item"><div class="stat-value" style="color:#10b981">${achievedCount}</div><div class="stat-label">✅ 已达成</div></div>
+    ${nearDueCount > 0 ? `<div class="stat-item"><div class="stat-value" style="color:#f59e0b">${nearDueCount}</div><div class="stat-label">⏰ 临期</div></div>` : ''}
+    ${overdueCount > 0 ? `<div class="stat-item"><div class="stat-value" style="color:#ef4444">${overdueCount}</div><div class="stat-label">⚠️ 逾期</div></div>` : ''}
     <div class="stat-item full" style="background:linear-gradient(135deg,#eef2ff,#ecfdf5)">
       <div class="stat-value" style="font-size:16px">${formatDuration(totalDuration)}</div>
       <div class="stat-label">全部练习预估时长</div>
@@ -265,6 +288,38 @@ function renderCardHtml(card: PracticeCard): string {
   const famClass = `fam-${card.familiarity}`;
   const isSelected = selectedIds.has(card.id);
   const famColor = FAMILIARITY_COLORS[card.familiarity];
+  const goalProgress = calculateGoalProgress(card);
+  const goalStatus = goalProgress ? goalProgress.status : 'none';
+  const goalColor = GOAL_STATUS_COLORS[goalStatus];
+
+  let goalSection = '';
+  if (card.stageGoal && goalProgress) {
+    const progressPercent = Math.round(goalProgress.overallProgress * 100);
+    const daysText = formatDaysRemaining(goalProgress.daysRemaining);
+    const statusLabel = GOAL_STATUS_LABELS[goalStatus];
+
+    goalSection = `
+      <div class="section goal-section">
+        <div class="section-title">
+          🎯 阶段目标
+          <span class="goal-status-badge" style="background:${goalColor}">${statusLabel}</span>
+        </div>
+        <div class="goal-progress-bar">
+          <div class="goal-progress-fill" style="width:${progressPercent}%;background:${goalColor}"></div>
+        </div>
+        <div class="goal-meta">
+          <span class="goal-percent">${progressPercent}%</span>
+          <span class="goal-days" style="color:${goalColor}">${daysText}</span>
+        </div>
+        <div class="goal-details">
+          <span title="目标熟悉度">📈 ${GOAL_FAMILIARITY_TARGET_LABELS[card.stageGoal.targetFamiliarity]}</span>
+          <span title="目标练习次数">🎯 ${card.stageGoal.targetPracticeCount} 次</span>
+          ${card.stageGoal.targetReviewDone ? '<span title="需复盘">📝 复盘</span>' : ''}
+        </div>
+      </div>
+    `;
+  }
+
   return `
     <div class="card ${isSelected ? 'selected' : ''}" data-id="${card.id}">
       <div class="card-header">
@@ -284,6 +339,7 @@ function renderCardHtml(card: PracticeCard): string {
         </div>
       </div>
       <div class="card-body">
+        ${goalSection}
         ${card.keywords.length > 0 ? `
           <div class="section">
             <div class="section-title">🔑 关键词 (${card.keywords.length})</div>
@@ -314,6 +370,12 @@ function renderCardHtml(card: PracticeCard): string {
           <span class="badge ${card.isReviewed ? 'reviewed' : 'not-reviewed'}">
             ${card.isReviewed ? '✅ 已复盘' : '⏳ 待复盘'}
           </span>
+          ${card.stageGoal ? `
+            <span class="badge goal-badge" style="background:${goalColor}20;color:${goalColor}">
+              ${goalStatus === 'achieved' ? '🎯' : goalStatus === 'overdue' ? '⏰' : goalStatus === 'near_due' ? '⚡' : '📈'} 
+              ${GOAL_STATUS_LABELS[goalStatus]}
+            </span>
+          ` : ''}
         </div>
         <div class="practice-info">练习 ${card.practiceCount} 次 · ${formatDate(card.lastPracticedAt)}</div>
       </div>
@@ -354,11 +416,50 @@ function openCardEditor(card: PracticeCard | null): void {
   (document.getElementById('f-favorite') as HTMLInputElement).checked = editingCard.isFavorite;
   (document.getElementById('f-reviewed') as HTMLInputElement).checked = editingCard.isReviewed;
 
+  const hasGoal = !!editingCard.stageGoal;
+  const hasGoalEl = document.getElementById('f-has-goal') as HTMLInputElement;
+  const goalFamEl = document.getElementById('f-goal-familiarity') as HTMLSelectElement;
+  const goalPracticeEl = document.getElementById('f-goal-practice') as HTMLInputElement;
+  const goalReviewEl = document.getElementById('f-goal-review') as HTMLSelectElement;
+  const goalDueEl = document.getElementById('f-goal-due') as HTMLInputElement;
+
+  hasGoalEl.checked = hasGoal;
+  goalFamEl.disabled = !hasGoal;
+  goalPracticeEl.disabled = !hasGoal;
+  goalReviewEl.disabled = !hasGoal;
+  goalDueEl.disabled = !hasGoal;
+
+  if (hasGoal && editingCard.stageGoal) {
+    goalFamEl.value = editingCard.stageGoal.targetFamiliarity;
+    goalPracticeEl.value = String(editingCard.stageGoal.targetPracticeCount);
+    goalReviewEl.value = editingCard.stageGoal.targetReviewDone ? 'yes' : 'no';
+    const dueDate = new Date(editingCard.stageGoal.dueDate);
+    goalDueEl.value = dueDate.toISOString().split('T')[0];
+  } else {
+    goalFamEl.value = editingCard.familiarity !== 'new' ? 'maintain' : 'learning';
+    goalPracticeEl.value = '5';
+    goalReviewEl.value = 'no';
+    const defaultDue = new Date();
+    defaultDue.setDate(defaultDue.getDate() + 7);
+    goalDueEl.value = defaultDue.toISOString().split('T')[0];
+  }
+
+  hasGoalEl.removeEventListener('change', handleGoalToggle);
+  hasGoalEl.addEventListener('change', handleGoalToggle);
+
   const zoneDl = document.getElementById('zone-list')!;
   const zones = getUniqueZones(cards);
   zoneDl.innerHTML = zones.map((z) => `<option value="${escapeHtml(z)}">`).join('');
 
   openModal('card-modal');
+}
+
+function handleGoalToggle(e: Event): void {
+  const checked = (e.target as HTMLInputElement).checked;
+  (document.getElementById('f-goal-familiarity') as HTMLSelectElement).disabled = !checked;
+  (document.getElementById('f-goal-practice') as HTMLInputElement).disabled = !checked;
+  (document.getElementById('f-goal-review') as HTMLSelectElement).disabled = !checked;
+  (document.getElementById('f-goal-due') as HTMLInputElement).disabled = !checked;
 }
 
 function saveCardFromForm(): boolean {
@@ -380,6 +481,12 @@ function saveCardFromForm(): boolean {
   const fav = (document.getElementById('f-favorite') as HTMLInputElement).checked;
   const reviewed = (document.getElementById('f-reviewed') as HTMLInputElement).checked;
 
+  const hasGoal = (document.getElementById('f-has-goal') as HTMLInputElement).checked;
+  const goalFam = (document.getElementById('f-goal-familiarity') as HTMLSelectElement).value as GoalFamiliarityTarget;
+  const goalPractice = parseInt((document.getElementById('f-goal-practice') as HTMLInputElement).value, 10);
+  const goalReviewVal = (document.getElementById('f-goal-review') as HTMLSelectElement).value;
+  const goalDueStr = (document.getElementById('f-goal-due') as HTMLInputElement).value;
+
   const now = Date.now();
   const isNew = !cards.some((c) => c.id === editingCard!.id);
 
@@ -394,6 +501,31 @@ function saveCardFromForm(): boolean {
   editingCard.isFavorite = fav;
   editingCard.isReviewed = reviewed;
   editingCard.updatedAt = now;
+
+  if (hasGoal && goalDueStr) {
+    const dueDate = new Date(goalDueStr).getTime();
+    const existingGoal = editingCard.stageGoal;
+    const startDate = existingGoal ? existingGoal.startDate : now;
+
+    const wasCompleted = existingGoal?.completedAt;
+    const newGoal: StageGoal = {
+      targetFamiliarity: goalFam,
+      targetPracticeCount: isNaN(goalPractice) ? 0 : goalPractice,
+      targetReviewDone: goalReviewVal === 'yes',
+      startDate,
+      dueDate,
+      completedAt: wasCompleted
+    };
+
+    const tempCard = { ...editingCard, stageGoal: newGoal };
+    const progress = calculateGoalProgress(tempCard);
+    if (progress?.status === 'achieved' && !wasCompleted) {
+    }
+
+    editingCard.stageGoal = newGoal;
+  } else {
+    editingCard.stageGoal = undefined;
+  }
 
   if (isNew) {
     cards.push(editingCard);
@@ -574,6 +706,7 @@ function bindEvents(): void {
     filterCriteria.maxDuration = null;
     filterCriteria.hasErrorPoints = 'all';
     filterCriteria.isReviewed = 'all';
+    filterCriteria.goalStatus = [];
     filterCriteria.searchText = '';
     (document.getElementById('filter-search') as HTMLInputElement).value = '';
     (document.getElementById('filter-min-dur') as HTMLInputElement).value = '';
@@ -581,6 +714,9 @@ function bindEvents(): void {
     (document.getElementById('filter-has-errors') as HTMLSelectElement).value = 'all';
     (document.getElementById('filter-is-reviewed') as HTMLSelectElement).value = 'all';
     document.querySelectorAll('#filter-familiarity input[type="checkbox"]').forEach((cb) => {
+      (cb as HTMLInputElement).checked = false;
+    });
+    document.querySelectorAll('#filter-goal-status input[type="checkbox"]').forEach((cb) => {
       (cb as HTMLInputElement).checked = false;
     });
     render();
@@ -600,6 +736,19 @@ function bindEvents(): void {
         if (!filterCriteria.familiarity.includes(val)) filterCriteria.familiarity.push(val);
       } else {
         filterCriteria.familiarity = filterCriteria.familiarity.filter((f) => f !== val);
+      }
+      renderCards();
+      renderBatchPanel();
+    });
+  });
+
+  document.querySelectorAll('#filter-goal-status input[type="checkbox"]').forEach((input) => {
+    input.addEventListener('change', (e) => {
+      const val = (e.target as HTMLInputElement).value as GoalStatus;
+      if ((e.target as HTMLInputElement).checked) {
+        if (!filterCriteria.goalStatus.includes(val)) filterCriteria.goalStatus.push(val);
+      } else {
+        filterCriteria.goalStatus = filterCriteria.goalStatus.filter((s) => s !== val);
       }
       renderCards();
       renderBatchPanel();

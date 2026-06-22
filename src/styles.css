@@ -289,6 +289,79 @@ html, body {
   word-break: break-word;
 }
 
+.section-divider {
+  display: flex;
+  align-items: center;
+  margin: 8px 0 4px;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 13px;
+}
+.section-divider::before,
+.section-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.section-divider::before { margin-right: 12px; }
+.section-divider::after { margin-left: 12px; }
+
+.goal-section {
+  background: linear-gradient(135deg, #f5f3ff, #eff6ff);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #e0e7ff;
+}
+.goal-section .section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.goal-status-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+}
+.goal-progress-bar {
+  width: 100%;
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.goal-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.goal-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.goal-percent { font-weight: 600; color: var(--text); }
+.goal-days { font-weight: 600; }
+.goal-details {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.goal-badge {
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
 .status-row {
   display: flex;
   align-items: center;
