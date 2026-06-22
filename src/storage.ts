@@ -3,13 +3,17 @@ import type { PracticeCard, FilterCriteria } from './types';
 const STORAGE_KEY = 'volunteer_guide_practice_cards_v1';
 const SELECTED_KEY = 'volunteer_guide_selected_ids_v1';
 
+function getStorage(): Storage {
+  return sessionStorage;
+}
+
 export function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 }
 
 export function loadCards(): PracticeCard[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = getStorage().getItem(STORAGE_KEY);
     if (!raw) return getDefaultCards();
     const parsed = JSON.parse(raw) as PracticeCard[];
     if (!Array.isArray(parsed)) return getDefaultCards();
@@ -20,12 +24,12 @@ export function loadCards(): PracticeCard[] {
 }
 
 export function saveCards(cards: PracticeCard[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+  getStorage().setItem(STORAGE_KEY, JSON.stringify(cards));
 }
 
 export function loadSelectedIds(): Set<string> {
   try {
-    const raw = localStorage.getItem(SELECTED_KEY);
+    const raw = getStorage().getItem(SELECTED_KEY);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw) as string[];
     return new Set(parsed);
@@ -35,7 +39,7 @@ export function loadSelectedIds(): Set<string> {
 }
 
 export function saveSelectedIds(ids: Set<string>): void {
-  localStorage.setItem(SELECTED_KEY, JSON.stringify(Array.from(ids)));
+  getStorage().setItem(SELECTED_KEY, JSON.stringify(Array.from(ids)));
 }
 
 function getDefaultCards(): PracticeCard[] {
@@ -56,7 +60,8 @@ function getDefaultCards(): PracticeCard[] {
       createdAt: now - 86400000 * 5,
       updatedAt: now - 86400000 * 2,
       lastPracticedAt: now - 86400000 * 1,
-      practiceCount: 3
+      practiceCount: 3,
+      practiceHistory: [now - 86400000 * 1, now - 86400000 * 2, now - 86400000 * 3]
     },
     {
       id: generateId(),
@@ -73,7 +78,8 @@ function getDefaultCards(): PracticeCard[] {
       createdAt: now - 86400000 * 4,
       updatedAt: now - 86400000 * 3,
       lastPracticedAt: now - 86400000 * 3,
-      practiceCount: 2
+      practiceCount: 2,
+      practiceHistory: [now - 86400000 * 3, now - 86400000 * 4]
     },
     {
       id: generateId(),
@@ -89,7 +95,8 @@ function getDefaultCards(): PracticeCard[] {
       isReviewed: false,
       createdAt: now - 86400000 * 2,
       updatedAt: now - 86400000 * 2,
-      practiceCount: 0
+      practiceCount: 0,
+      practiceHistory: []
     },
     {
       id: generateId(),
@@ -106,7 +113,17 @@ function getDefaultCards(): PracticeCard[] {
       createdAt: now - 86400000 * 10,
       updatedAt: now - 86400000 * 1,
       lastPracticedAt: now - 86400000 * 5,
-      practiceCount: 8
+      practiceCount: 8,
+      practiceHistory: [
+        now - 86400000 * 5,
+        now - 86400000 * 6,
+        now - 86400000 * 7,
+        now - 86400000 * 10,
+        now - 86400000 * 12,
+        now - 86400000 * 15,
+        now - 86400000 * 18,
+        now - 86400000 * 20
+      ]
     },
     {
       id: generateId(),
@@ -123,7 +140,21 @@ function getDefaultCards(): PracticeCard[] {
       createdAt: now - 86400000 * 15,
       updatedAt: now - 86400000 * 10,
       lastPracticedAt: now - 86400000 * 8,
-      practiceCount: 12
+      practiceCount: 12,
+      practiceHistory: [
+        now - 86400000 * 8,
+        now - 86400000 * 10,
+        now - 86400000 * 12,
+        now - 86400000 * 14,
+        now - 86400000 * 16,
+        now - 86400000 * 18,
+        now - 86400000 * 20,
+        now - 86400000 * 22,
+        now - 86400000 * 24,
+        now - 86400000 * 26,
+        now - 86400000 * 28,
+        now - 86400000 * 30
+      ]
     }
   ];
 }
@@ -170,7 +201,8 @@ export function createEmptyCard(): PracticeCard {
     isReviewed: false,
     createdAt: now,
     updatedAt: now,
-    practiceCount: 0
+    practiceCount: 0,
+    practiceHistory: []
   };
 }
 
@@ -184,6 +216,7 @@ export function cloneCard(source: PracticeCard): PracticeCard {
     updatedAt: now,
     practiceCount: 0,
     lastPracticedAt: undefined,
+    practiceHistory: [],
     isReviewed: false,
     reviewNote: ''
   };

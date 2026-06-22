@@ -16,6 +16,7 @@ export interface PracticeCard {
   updatedAt: number;
   lastPracticedAt?: number;
   practiceCount: number;
+  practiceHistory: number[];
 }
 
 export interface FilterCriteria {

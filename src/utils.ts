@@ -35,6 +35,17 @@ export function formatDuration(minutes: number): string {
   return m > 0 ? `${h} 小时 ${m} 分` : `${h} 小时`;
 }
 
+export function countRecentPractices(history: number[], days: number): number {
+  if (!history || history.length === 0) return 0;
+  const cutoff = Date.now() - days * 86400000;
+  let count = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i] >= cutoff) count++;
+    else break;
+  }
+  return count;
+}
+
 export function runChecks(cards: PracticeCard[]): CheckResult[] {
   const results: CheckResult[] = [];
 
@@ -73,13 +84,13 @@ export function runChecks(cards: PracticeCard[]): CheckResult[] {
     }
 
     if (card.lastPracticedAt) {
-      const days = daysBetween(Date.now(), card.lastPracticedAt);
-      if (days <= HIGH_PRACTICE_THRESHOLD_DAYS && card.practiceCount >= HIGH_PRACTICE_COUNT) {
+      const recentCount = countRecentPractices(card.practiceHistory, HIGH_PRACTICE_THRESHOLD_DAYS);
+      if (recentCount >= HIGH_PRACTICE_COUNT) {
         results.push({
           id: generateId(),
           severity: 'info',
           rule: 'HIGH_RECENT_PRACTICE',
-          message: `片段「${card.title}」近 ${HIGH_PRACTICE_THRESHOLD_DAYS} 天内练习 ${card.practiceCount} 次，强度较高，注意间隔复习`,
+          message: `片段「${card.title}」近 ${HIGH_PRACTICE_THRESHOLD_DAYS} 天内练习 ${recentCount} 次，强度较高，注意间隔复习`,
           cardId: card.id,
           cardTitle: card.title
         });
