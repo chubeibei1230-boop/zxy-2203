@@ -238,9 +238,11 @@ function renderCards(): void {
 
     const practiceBtn = cardEl.querySelector('[data-action="practice"]') as HTMLButtonElement;
     practiceBtn.addEventListener('click', () => {
+      const now = Date.now();
       card.practiceCount++;
-      card.lastPracticedAt = Date.now();
-      card.updatedAt = Date.now();
+      card.lastPracticedAt = now;
+      card.practiceHistory = [...(card.practiceHistory || []), now];
+      card.updatedAt = now;
       persist();
       render();
       toast(`已记录练习「${card.title}」，累计 ${card.practiceCount} 次`, 'success');
