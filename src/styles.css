@@ -356,6 +356,40 @@ html, body {
   font-size: 11px;
   color: var(--text-muted);
 }
+.goal-actions {
+  margin-top: 8px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.goal-action-btn {
+  padding: 4px 10px;
+  font-size: 11px;
+  background: var(--primary);
+  color: #fff;
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s;
+  line-height: 1.4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.goal-action-btn:hover {
+  opacity: 0.9;
+  filter: brightness(1.05);
+}
+.goal-action-btn.outline {
+  background: #fff;
+  color: var(--text-muted);
+  border: 1px solid #cbd5e1;
+}
+.goal-action-btn.outline:hover {
+  background: #f1f5f9;
+  color: var(--text);
+  border-color: #94a3b8;
+}
 
 .goal-badge {
   font-weight: 600;

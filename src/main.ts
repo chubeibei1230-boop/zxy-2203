@@ -271,6 +271,36 @@ function renderCards(): void {
       toast(`已记录练习「${card.title}」，累计 ${card.practiceCount} 次`, 'success');
     });
 
+    const goalCompleteBtn = cardEl.querySelector('[data-action="goal-complete"]') as HTMLButtonElement | null;
+    if (goalCompleteBtn) {
+      goalCompleteBtn.addEventListener('click', () => {
+        if (card.stageGoal) {
+          showConfirm('确认完成目标', `确认将「${card.title}」的阶段目标标记为已完成？`, () => {
+            card.stageGoal!.completedAt = Date.now();
+            card.updatedAt = Date.now();
+            persist();
+            render();
+            toast('目标已标记为完成', 'success');
+          });
+        }
+      });
+    }
+
+    const goalUncompleteBtn = cardEl.querySelector('[data-action="goal-uncomplete"]') as HTMLButtonElement | null;
+    if (goalUncompleteBtn) {
+      goalUncompleteBtn.addEventListener('click', () => {
+        if (card.stageGoal) {
+          showConfirm('撤销完成标记', `确认撤销「${card.title}」的目标完成标记？`, () => {
+            card.stageGoal!.completedAt = undefined;
+            card.updatedAt = Date.now();
+            persist();
+            render();
+            toast('已撤销完成标记', 'info');
+          });
+        }
+      });
+    }
+
     const delBtn = cardEl.querySelector('[data-action="delete"]') as HTMLButtonElement;
     delBtn.addEventListener('click', () => {
       showConfirm('删除卡片', `确认删除「${card.title}」？此操作不可恢复。`, () => {
@@ -297,6 +327,8 @@ function renderCardHtml(card: PracticeCard): string {
     const progressPercent = Math.round(goalProgress.overallProgress * 100);
     const daysText = formatDaysRemaining(goalProgress.daysRemaining);
     const statusLabel = GOAL_STATUS_LABELS[goalStatus];
+    const isCompleted = !!card.stageGoal.completedAt;
+    const canMarkComplete = goalStatus === 'achieved' && !isCompleted;
 
     goalSection = `
       <div class="section goal-section">
@@ -315,6 +347,11 @@ function renderCardHtml(card: PracticeCard): string {
           <span title="目标熟悉度">📈 ${GOAL_FAMILIARITY_TARGET_LABELS[card.stageGoal.targetFamiliarity]}</span>
           <span title="目标练习次数">🎯 ${card.stageGoal.targetPracticeCount} 次</span>
           ${card.stageGoal.targetReviewDone ? '<span title="需复盘">📝 复盘</span>' : ''}
+          ${isCompleted ? `<span title="完成时间">✅ ${formatDate(card.stageGoal.completedAt)} 完成</span>` : ''}
+        </div>
+        <div class="goal-actions">
+          ${canMarkComplete ? `<button class="goal-action-btn" data-action="goal-complete" title="确认目标已完成">✓ 确认完成</button>` : ''}
+          ${isCompleted ? `<button class="goal-action-btn outline" data-action="goal-uncomplete" title="撤销完成标记">撤销完成</button>` : ''}
         </div>
       </div>
     `;
@@ -487,6 +524,17 @@ function saveCardFromForm(): boolean {
   const goalReviewVal = (document.getElementById('f-goal-review') as HTMLSelectElement).value;
   const goalDueStr = (document.getElementById('f-goal-due') as HTMLInputElement).value;
 
+  if (hasGoal) {
+    if (!goalDueStr) {
+      toast('请填写目标截止日期', 'error');
+      return false;
+    }
+    if (isNaN(goalPractice) || goalPractice < 0) {
+      toast('目标练习次数不能为负数', 'error');
+      return false;
+    }
+  }
+
   const now = Date.now();
   const isNew = !cards.some((c) => c.id === editingCard!.id);
 
@@ -510,20 +558,15 @@ function saveCardFromForm(): boolean {
     const wasCompleted = existingGoal?.completedAt;
     const newGoal: StageGoal = {
       targetFamiliarity: goalFam,
-      targetPracticeCount: isNaN(goalPractice) ? 0 : goalPractice,
+      targetPracticeCount: Math.max(0, isNaN(goalPractice) ? 0 : goalPractice),
       targetReviewDone: goalReviewVal === 'yes',
       startDate,
       dueDate,
       completedAt: wasCompleted
     };
 
-    const tempCard = { ...editingCard, stageGoal: newGoal };
-    const progress = calculateGoalProgress(tempCard);
-    if (progress?.status === 'achieved' && !wasCompleted) {
-    }
-
     editingCard.stageGoal = newGoal;
-  } else {
+  } else if (!hasGoal) {
     editingCard.stageGoal = undefined;
   }
 

@@ -374,8 +374,9 @@ export function calculateGoalProgress(card: PracticeCard): GoalProgress | null {
   const daysRemaining = Math.ceil((goal.dueDate - now) / DAY);
 
   const practicesInPeriod = card.practiceHistory.filter((ts) => ts >= goal.startDate).length;
-  const practiceProgress = goal.targetPracticeCount > 0
-    ? Math.min(1, practicesInPeriod / goal.targetPracticeCount)
+  const safeTargetPractice = Math.max(0, goal.targetPracticeCount);
+  const practiceProgress = safeTargetPractice > 0
+    ? Math.min(1, Math.max(0, practicesInPeriod / safeTargetPractice))
     : 1;
 
   let familiarityProgress = 1;
